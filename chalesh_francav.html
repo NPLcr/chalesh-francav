@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chalesh Francav</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#17191f;--muted:#777d89;--line:#e8eaf0;--accent:#5b63e8;--soft:#eef0ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,Arial,sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line);padding:16px 5%;display:flex;align-items:center;justify-content:space-between;gap:12px;position:sticky;top:0;z-index:2}
+.logo{font-size:19px;font-weight:800;letter-spacing:.2px}.logo span{color:var(--accent)}
+button,input{font:inherit}button{border:0;border-radius:12px;padding:12px 17px;background:var(--accent);color:white;cursor:pointer;font-weight:700}button.secondary{background:var(--soft);color:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}
+main{max-width:1050px;margin:34px auto;padding:0 18px}.hero{padding:34px 30px;background:linear-gradient(120deg,#fff,#f0f1ff);border:1px solid var(--line);border-radius:24px;display:flex;justify-content:space-between;align-items:center;gap:20px}.eyebrow{color:var(--accent);font-size:12px;font-weight:bold}.hero h1{font-size:clamp(28px,5vw,43px);margin:10px 0}.hero p{color:var(--muted);line-height:1.9;margin:0}.hero-mark{font-size:70px;color:#d9dcff;font-weight:900}
+.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;margin-top:20px}.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}.card h2{font-size:18px;margin:0 0 16px}.muted{color:var(--muted);font-size:13px;line-height:1.8}.field{display:flex;gap:9px;margin:13px 0}.field input{min-width:0;flex:1;padding:13px;border:1px solid var(--line);border-radius:12px;outline:none}.field input:focus{border-color:var(--accent)}.profile{display:flex;align-items:center;gap:13px}.avatar{width:48px;height:48px;border-radius:16px;background:var(--soft);display:grid;place-items:center;color:var(--accent);font-size:22px;font-weight:bold}.stat{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)}.stat:last-child{border:0}.duel-box{background:#f8f8ff;border:1px dashed #c9ccff;border-radius:16px;padding:17px;margin-top:12px}.duel-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.leader-row{display:grid;grid-template-columns:35px 1fr auto;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);gap:10px}.rank{color:var(--muted);font-weight:bold}.points{font-weight:bold;color:var(--accent)}.notice{margin-top:18px;background:#fff8e8;border:1px solid #f3e4bc;border-radius:14px;padding:13px;color:#735b22;font-size:12px;line-height:1.8}footer{text-align:center;color:var(--muted);font-size:12px;padding:28px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}.hero{padding:25px}.hero-mark{font-size:48px}header{padding:14px 18px}}
+</style></head>
+<body>
+<header><div class="logo">Chalesh <span>Francav</span></div><button class="secondary" onclick="document.getElementById('profile').scrollIntoView({behavior:'smooth'})">پنل کاربری</button></header>
+<main>
+<section class="hero"><div><div class="eyebrow">بازی کن • رقابت کن • پیشرفت کن</div><h1>چالش شروع می‌شود.</h1><p>نامت را انتخاب کن، وارد رقابت شو و جایگاهت را در جدول برترین‌ها بالا ببر.</p></div><div class="hero-mark">CF</div></section>
+<div class="grid">
+<section class="card" id="profile"><h2>پنل کاربری</h2><div class="profile"><div class="avatar" id="avatar">؟</div><div><strong id="displayName">بازیکن مهمان</strong><div class="muted">پروفایل بازیکن</div></div></div>
+<div class="field"><input id="nameInput" maxlength="18" placeholder="اسم دلخواهت را وارد کن"><button onclick="saveName()">ثبت نام</button></div>
+<div class="stat"><span class="muted">امتیاز شما</span><strong id="myPoints">۰</strong></div><div class="stat"><span class="muted">تعداد بردها</span><strong id="myWins">۰</strong></div>
+</section>
+<section class="card"><h2>دوئل دونفره</h2><p class="muted">برای شروع یک رقابت دوستانه، اتاق دوئل بساز یا با کد اتاق به رقابت بپیوند.</p>
+<div class="duel-box"><strong>ساخت اتاق جدید</strong><div class="muted">یک کد آزمایشی برای دعوت دوستت بساز.</div><div class="duel-actions"><button onclick="createRoom()">ساخت اتاق</button><strong id="roomCode" style="align-self:center;color:var(--accent)"></strong></div></div>
+<div class="duel-box"><strong>پیوستن به اتاق</strong><div class="field"><input id="joinCode" maxlength="6" placeholder="کد اتاق"><button class="secondary" onclick="joinRoom()">پیوستن</button></div><div class="muted" id="duelMessage">هنوز وارد اتاقی نشده‌ای.</div></div>
+</section>
+<section class="card" style="grid-column:1/-1"><h2>جدول برترین‌ها</h2><p class="muted">رتبه‌بندی نمایشی این نسخه؛ با امتیاز گرفتن نامت در جدول ثبت می‌شود.</p><div id="leaderboard"></div></section>
+</div>
+<div class="notice">توجه: این نسخه، پیش‌نمایش تعاملی سایت است و اطلاعات را روی همین دستگاه ذخیره می‌کند. دوئل آنلاین واقعی بین دو دستگاه، ورود امن کاربران و جدول رتبه‌بندی سراسری به سرور و پایگاه داده نیاز دارد.</div>
+</main><footer>Chalesh Francav · نسخه نمایشی</footer>
+<script>
+const $=id=>document.getElementById(id);
+let data=JSON.parse(localStorage.getItem('cfData')||'{"name":"","points":0,"wins":0,"others":[{"name":"Shadow","points":120},{"name":"Nova","points":95},{"name":"Rex","points":70}]}');
+function fa(n){return Number(n).toLocaleString('fa-IR')}
+function persist(){localStorage.setItem('cfData',JSON.stringify(data));render()}
+function saveName(){let n=$('nameInput').value.trim();if(!n){$('duelMessage').textContent='لطفاً یک اسم وارد کن.';return}data.name=n;persist()}
+function createRoom(){let code=Math.random().toString(36).slice(2,8).toUpperCase();$('roomCode').textContent='کد: '+code;$('duelMessage').textContent='اتاق آزمایشی ساخته شد. برای دوئل آنلاین واقعی باید سرور فعال شود.'}
+function joinRoom(){let c=$('joinCode').value.trim().toUpperCase();$('duelMessage').textContent=c.length===6?'کد ثبت شد؛ اتصال واقعی بازیکن دیگر در نسخه سروری فعال می‌شود.':'کد اتاق باید ۶ حرف یا عدد باشد.'}
+function render(){$('displayName').textContent=data.name||'بازیکن مهمان';$('avatar').textContent=(data.name||'?').slice(0,1);$('myPoints').textContent=fa(data.points);$('myWins').textContent=fa(data.wins);let list=[...data.others];if(data.name)list.push({name:data.name,points:data.points,me:true});list.sort((a,b)=>b.points-a.points);$('leaderboard').innerHTML=list.map((p,i)=>`<div class="leader-row"><span class="rank">${fa(i+1)}</span><strong>${escapeHtml(p.name)} ${p.me?'(شما)':''}</strong><span class="points">${fa(p.points)} امتیاز</span></div>`).join('')}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+render();
+</script></body></html>
