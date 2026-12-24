@@ -1,144 +1,440 @@
 
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Chalesh Francav</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chalesh Francav | Arena</title>
 
 <style>
-:root{--bg:#f5f6f8;--card:#fff;--ink:#17191f;--muted:#777d89;--line:#e8eaf0;--accent:#5b63e8;--soft:#eef0ff}
+:root{
+ --bg:#080b16;
+ --panel:#11182b;
+ --panel2:#151e35;
+ --line:#263451;
+ --blue:#5577ff;
+ --purple:#a45cff;
+ --cyan:#42d9ff;
+ --text:#f4f6ff;
+ --muted:#9ba8c4;
+ --green:#35d49a;
+ --red:#ff647c;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:Tahoma,Arial,sans-serif}
-header{background:#fff;border-bottom:1px solid var(--line);padding:16px 5%;display:flex;align-items:center;justify-content:space-between}
-.logo{font-size:19px;font-weight:800}
-.logo span{color:var(--accent)}
+body{
+ margin:0;
+ color:var(--text);
+ background:
+ radial-gradient(ellipse at 10% 0%,#20275a 0,transparent 38%),
+ radial-gradient(ellipse at 90% 20%,#321b56 0,transparent 34%),
+ var(--bg);
+ font-family:Tahoma,Arial,sans-serif;
+ min-height:100vh;
+}
 button,input{font:inherit}
-button{border:0;border-radius:12px;padding:12px 17px;background:var(--accent);color:white;cursor:pointer;font-weight:700}
-button.secondary{background:var(--soft);color:var(--accent)}
-button:disabled{opacity:.5}
-main{max-width:1050px;margin:34px auto;padding:0 18px}
-.hero{padding:34px 30px;background:linear-gradient(120deg,#fff,#f0f1ff);border:1px solid var(--line);border-radius:24px;display:flex;justify-content:space-between;align-items:center;gap:20px}
-.eyebrow{color:var(--accent);font-size:12px;font-weight:bold}
-.hero h1{font-size:clamp(28px,5vw,43px);margin:10px 0}
-.hero p{color:var(--muted);line-height:1.9}
-.hero-mark{font-size:70px;color:#d9dcff;font-weight:900}
-.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;margin-top:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
-.card h2{font-size:18px;margin:0 0 16px}
-.muted{color:var(--muted);font-size:13px;line-height:1.8}
+button{
+ border:0;
+ cursor:pointer;
+ color:white;
+ font-weight:bold;
+ border-radius:13px;
+ padding:13px 18px;
+ background:linear-gradient(110deg,var(--blue),var(--purple));
+ transition:.2s;
+}
+button:hover{filter:brightness(1.15);transform:translateY(-2px)}
+button:disabled{opacity:.45;cursor:not-allowed;transform:none}
+button.secondary{
+ background:#202b48;
+ border:1px solid #344568;
+}
+button.ghost{
+ background:transparent;
+ border:1px solid var(--line);
+ color:var(--muted);
+}
+input{
+ width:100%;
+ min-width:0;
+ color:white;
+ background:#0b1223;
+ border:1px solid #2b3a5a;
+ border-radius:12px;
+ padding:14px;
+ outline:none;
+}
+input:focus{border-color:var(--blue)}
+header{
+ position:sticky;
+ top:0;
+ z-index:10;
+ background:#080d1beF;
+ backdrop-filter:blur(16px);
+ border-bottom:1px solid var(--line);
+ padding:15px 5%;
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+}
+.logo{
+ font-size:20px;
+ font-weight:900;
+ letter-spacing:.3px;
+}
+.logo span{
+ color:var(--cyan);
+ text-shadow:0 0 18px #42d9ff77;
+}
+.online{
+ color:var(--green);
+ font-size:12px;
+ display:flex;
+ align-items:center;
+ gap:7px;
+}
+.dot{
+ width:8px;height:8px;border-radius:50%;
+ background:var(--green);
+ box-shadow:0 0 12px var(--green);
+}
+main{max-width:1100px;margin:35px auto;padding:0 18px}
+.hero{
+ position:relative;
+ overflow:hidden;
+ border:1px solid #35416c;
+ border-radius:25px;
+ padding:38px;
+ background:linear-gradient(115deg,#18254b,#17172f 60%,#291b45);
+ box-shadow:0 15px 50px #0005;
+}
+.hero:after{
+ content:"CF";
+ position:absolute;
+ left:35px;
+ top:15px;
+ font-size:115px;
+ font-weight:1000;
+ color:#ffffff0b;
+ pointer-events:none;
+}
+.eyebrow{
+ color:var(--cyan);
+ font-size:12px;
+ font-weight:bold;
+ letter-spacing:2px;
+}
+.hero h1{
+ font-size:clamp(29px,6vw,48px);
+ margin:15px 0 10px;
+}
+.hero p{
+ color:#b8c5e1;
+ line-height:2;
+ max-width:560px;
+}
+.hero-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.section-title{
+ margin:28px 0 14px;
+ font-size:18px;
+}
+.grid{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:17px;
+}
+.card{
+ min-width:0;
+ background:linear-gradient(145deg,#141d33,#0e1527);
+ border:1px solid var(--line);
+ border-radius:20px;
+ padding:22px;
+ box-shadow:0 12px 35px #0003;
+}
+.card h2{font-size:17px;margin:0 0 15px}
+.muted{color:var(--muted);font-size:13px;line-height:1.9}
+.profile{
+ display:flex;
+ align-items:center;
+ gap:13px;
+ margin-bottom:18px;
+}
+.avatar{
+ width:53px;height:53px;
+ display:grid;place-items:center;
+ border-radius:17px;
+ font-size:23px;font-weight:bold;
+ background:linear-gradient(135deg,#5577ff,#a45cff);
+ box-shadow:0 0 25px #5577ff44;
+}
 .field{display:flex;gap:9px;margin:13px 0}
-.field input{min-width:0;flex:1;padding:13px;border:1px solid var(--line);border-radius:12px}
-.profile{display:flex;align-items:center;gap:13px}
-.avatar{width:48px;height:48px;border-radius:16px;background:var(--soft);display:grid;place-items:center;color:var(--accent);font-size:22px;font-weight:bold}
-.stat{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)}
-.duel-box{background:#f8f8ff;border:1px dashed #c9ccff;border-radius:16px;padding:17px;margin-top:12px}
-.duel-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
-.leader-row{display:grid;grid-template-columns:35px 1fr auto;padding:12px 0;border-bottom:1px solid var(--line);gap:10px}
-.points{font-weight:bold;color:var(--accent)}
-.notice{margin-top:18px;background:#fff8e8;border:1px solid #f3e4bc;border-radius:14px;padding:13px;color:#735b22;font-size:12px;line-height:1.8}
-footer{text-align:center;color:var(--muted);font-size:12px;padding:28px}
+.field button{white-space:nowrap}
+.stat{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ padding:13px 0;
+ border-bottom:1px solid var(--line);
+ font-size:13px;
+}
+.stat:last-child{border-bottom:0}
+.stat strong{color:var(--cyan)}
+.duel-box{
+ padding:17px;
+ margin-top:13px;
+ border:1px solid #34436b;
+ border-radius:16px;
+ background:#0b1325;
+}
+.duel-box strong{font-size:14px}
+.duel-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+#roomCode{
+ color:var(--cyan);
+ direction:ltr;
+ font-size:17px;
+ font-weight:bold;
+}
+.message{
+ margin-top:14px;
+ padding:12px;
+ border-radius:12px;
+ background:#18233b;
+ color:#b8caff;
+ font-size:12px;
+ line-height:1.9;
+}
+.message.good{color:var(--green)}
+.message.bad{color:var(--red)}
+.full{grid-column:1/-1}
+.rules{
+ display:grid;
+ grid-template-columns:repeat(3,1fr);
+ gap:12px;
+ margin-top:18px;
+}
+.rule{
+ text-align:center;
+ padding:17px 8px;
+ border:1px solid var(--line);
+ border-radius:15px;
+ background:#111a2e;
+}
+.rule strong{
+ display:block;
+ color:var(--cyan);
+ font-size:22px;
+ margin-bottom:8px;
+}
+.rule span{font-size:12px;color:var(--muted)}
 #game{display:none;margin-top:20px}
-#timer{font-size:30px;color:var(--accent);font-weight:bold}
-.answers{display:grid;gap:10px;margin-top:15px}
-.answers button{background:#eef0ff;color:#343baf}
-@media(max-width:720px){.grid{grid-template-columns:1fr}.hero{padding:25px}.hero-mark{font-size:48px}}
+.game-head{
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ gap:10px;
+ flex-wrap:wrap;
+}
+.timer{
+ width:65px;height:65px;
+ border-radius:50%;
+ display:grid;place-items:center;
+ background:#18284b;
+ border:3px solid var(--cyan);
+ color:var(--cyan);
+ font-size:24px;
+ font-weight:bold;
+ box-shadow:0 0 25px #42d9ff22;
+}
+.progress{
+ height:7px;
+ background:#26324c;
+ border-radius:10px;
+ overflow:hidden;
+ margin:18px 0;
+}
+#progressBar{
+ height:100%;
+ width:0%;
+ background:linear-gradient(90deg,var(--blue),var(--cyan));
+ transition:width .3s;
+}
+#questionText{
+ font-size:20px;
+ line-height:1.9;
+ margin:22px 0;
+}
+.answers{
+ display:grid;
+ grid-template-columns:1fr 1fr;
+ gap:12px;
+}
+.answers button{
+ min-height:58px;
+ background:#202d4d;
+ border:1px solid #3c507c;
+ text-align:right;
+}
+.answers button:disabled{opacity:.7}
+.answers button.selected{
+ background:#304b91;
+ border-color:var(--cyan);
+}
+#scores{margin-top:15px}
+.score-row{
+ display:flex;
+ justify-content:space-between;
+ gap:10px;
+ padding:12px;
+ margin-top:8px;
+ border-radius:12px;
+ background:#18233b;
+}
+.score-row strong:last-child{color:var(--cyan)}
+#gameMessage{margin-top:15px}
+#leaderboard{margin-top:10px}
+.empty{
+ color:var(--muted);
+ font-size:13px;
+ padding:12px 0;
+}
+footer{
+ text-align:center;
+ color:#71809f;
+ font-size:12px;
+ padding:35px 10px;
+}
+@media(max-width:700px){
+ .grid{grid-template-columns:1fr}
+ .hero{padding:27px 22px}
+ .hero:after{font-size:75px;left:15px}
+ .rules{gap:7px}
+ .rule{padding:13px 5px}
+ .answers{grid-template-columns:1fr}
+ .full{grid-column:auto}
+}
 </style>
 </head>
 
 <body>
 <header>
-<div class="logo">Chalesh <span>Francav</span></div>
-<button class="secondary" onclick="document.getElementById('profile').scrollIntoView()">پنل کاربری</button>
+ <div class="logo">CHALESH <span>FRANCAV</span></div>
+ <div class="online"><span class="dot"></span><span id="connectionText">در حال اتصال...</span></div>
 </header>
 
 <main>
-<section class="hero">
-<div>
-<div class="eyebrow">بازی کن • رقابت کن • پیشرفت کن</div>
-<h1>چالش شروع می‌شود.</h1>
-<p>نامت را انتخاب کن، وارد رقابت شو و جایگاهت را بالا ببر.</p>
-</div>
-<div class="hero-mark">CF</div>
-</section>
+ <section class="hero">
+  <div class="eyebrow">ONLINE QUIZ ARENA</div>
+  <h1>آماده‌ای رقابت کنی؟</h1>
+  <p>وارد میدان شو، رقیبت را به چالش بکش و با پاسخ‌های درست به صدر جدول برس.</p>
+  <div class="hero-actions">
+   <button onclick="scrollToDuel()">شروع رقابت</button>
+   <button class="secondary" onclick="scrollToProfile()">پروفایل من</button>
+  </div>
+ </section>
 
-<div class="grid">
-<section class="card" id="profile">
-<h2>پنل کاربری</h2>
-<div class="profile">
-<div class="avatar" id="avatar">؟</div>
-<div><strong id="displayName">بازیکن مهمان</strong><div class="muted">پروفایل بازیکن</div></div>
-</div>
-<div class="field">
-<input id="nameInput" maxlength="18" placeholder="اسم دلخواهت را وارد کن">
-<button onclick="saveName()">ثبت نام</button>
-</div>
-<div class="stat"><span class="muted">امتیاز شما</span><strong id="myPoints">۰</strong></div>
-<div class="stat"><span class="muted">تعداد بردها</span><strong id="myWins">۰</strong></div>
-</section>
+ <h2 class="section-title">میدان رقابت</h2>
 
-<section class="card">
-<h2>دوئل دونفره</h2>
-<p class="muted">اتاق بساز یا با کد اتاق به رقابت بپیوند.</p>
+ <div class="grid">
+  <section class="card" id="profile">
+   <h2>پروفایل بازیکن</h2>
+   <div class="profile">
+    <div class="avatar" id="avatar">؟</div>
+    <div>
+     <strong id="displayName">بازیکن مهمان</strong>
+     <div class="muted">حساب بازیکن</div>
+    </div>
+   </div>
+   <div class="field">
+    <input id="nameInput" maxlength="18" placeholder="نام بازیکن">
+    <button onclick="saveName()">ثبت</button>
+   </div>
+   <div class="stat"><span class="muted">امتیاز کل</span><strong id="myPoints">۰</strong></div>
+   <div class="stat"><span class="muted">تعداد بردها</span><strong id="myWins">۰</strong></div>
+  </section>
 
-<div class="duel-box">
-<strong>ساخت اتاق جدید</strong>
-<div class="duel-actions">
-<button onclick="createRoom()">ساخت اتاق</button>
-<strong id="roomCode"></strong>
-</div>
-</div>
+  <section class="card" id="duel">
+   <h2>دوئل آنلاین دونفره</h2>
+   <p class="muted">یک اتاق بساز و دوستت را با کد اختصاصی به مسابقه دعوت کن.</p>
 
-<div class="duel-box">
-<strong>پیوستن به اتاق</strong>
-<div class="field">
-<input id="joinCode" maxlength="6" placeholder="کد اتاق">
-<button class="secondary" onclick="joinRoom()">پیوستن</button>
-</div>
-</div>
+   <div class="duel-box">
+    <strong>ساخت اتاق جدید</strong>
+    <div class="duel-actions">
+     <button id="createButton" onclick="createRoom()">＋ ساخت اتاق</button>
+     <span id="roomCode"></span>
+     <button id="copyButton" class="secondary" style="display:none" onclick="copyCode()">کپی کد</button>
+    </div>
+   </div>
 
-<div class="muted" id="duelMessage">در حال بررسی اتصال...</div>
-</section>
+   <div class="duel-box">
+    <strong>پیوستن به اتاق</strong>
+    <div class="field">
+     <input id="joinCode" maxlength="6" placeholder="کد ۶ رقمی اتاق">
+     <button id="joinButton" class="secondary" onclick="joinRoom()">پیوستن</button>
+    </div>
+   </div>
 
-<section class="card" style="grid-column:1/-1">
-<h2>جدول برترین‌ها</h2>
-<div id="leaderboard">هنوز امتیازی ثبت نشده است.</div>
-</section>
-</div>
+   <div id="duelMessage" class="message">در حال بررسی اتصال...</div>
+  </section>
 
-<section class="card" id="game">
-<h2>مسابقه آنلاین</h2>
-<div id="questionNumber"></div>
-<div id="timer">۱۰</div>
-<h3 id="questionText"></h3>
-<div class="answers" id="answers"></div>
-<div id="gameMessage" class="muted"></div>
-<h3>امتیازات</h3>
-<div id="scores"></div>
-</section>
+  <section class="card full">
+   <h2>قوانین مسابقه</h2>
+   <div class="rules">
+    <div class="rule"><strong>۱۰</strong><span>سؤال مسابقه</span></div>
+    <div class="rule"><strong>۱۰ ثانیه</strong><span>زمان هر سؤال</span></div>
+    <div class="rule"><strong>۵</strong><span>امتیاز پاسخ درست</span></div>
+   </div>
+  </section>
 
-<div class="notice">هر دوئل شامل ۱۰ سؤال، ۱۰ ثانیه برای هر سؤال و ۵ امتیاز برای هر پاسخ صحیح است.</div>
+  <section class="card full">
+   <h2>آمار این دستگاه</h2>
+   <div id="leaderboard" class="empty">هنوز مسابقه‌ای ثبت نشده است.</div>
+   <p class="muted">این آمار روی همین دستگاه ذخیره می‌شود و جدول جهانی نیست.</p>
+  </section>
+ </div>
+
+ <section class="card" id="game">
+  <div class="game-head">
+   <div>
+    <div class="eyebrow">LIVE MATCH</div>
+    <h2>مسابقه آنلاین</h2>
+    <div class="muted" id="questionNumber">سؤال ۱ از ۱۰</div>
+   </div>
+   <div class="timer" id="timer">۱۰</div>
+  </div>
+  <div class="progress"><div id="progressBar"></div></div>
+  <h3 id="questionText">منتظر شروع مسابقه...</h3>
+  <div class="answers" id="answers"></div>
+  <div id="gameMessage" class="message">منتظر بازیکن دوم هستیم.</div>
+  <h3>امتیازات بازیکنان</h3>
+  <div id="scores"></div>
+  <button class="ghost" style="margin-top:15px" onclick="leaveNotice()">راهنمای خروج</button>
+ </section>
 </main>
 
-<footer>Chalesh Francav</footer>
+<footer>CHALESH FRANCAV · ONLINE QUIZ ARENA</footer>
 
 <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
 
 <script>
 const SERVER = "https://chalesh-francav-server.onrender.com";
-const socket = io(SERVER);
-
 const $ = id => document.getElementById(id);
 
+let socket = null;
 let name = localStorage.getItem("cfName") || "";
-let points = 0;
-let wins = 0;
+let points = Number(localStorage.getItem("cfPoints") || 0);
+let wins = Number(localStorage.getItem("cfWins") || 0);
 let roomCode = "";
 let timerInterval = null;
 let answered = false;
+let currentSeconds = 10;
+let gameStarted = false;
 
 function fa(n){
  return Number(n).toLocaleString("fa-IR");
+}
+
+function setMessage(message,type=""){
+ $("duelMessage").textContent = message;
+ $("duelMessage").className = "message " + type;
 }
 
 function updateProfile(){
@@ -146,130 +442,284 @@ function updateProfile(){
  $("avatar").textContent = name ? name[0] : "؟";
  $("myPoints").textContent = fa(points);
  $("myWins").textContent = fa(wins);
+ $("nameInput").value = name;
+ updateLeaderboard();
+}
+
+function updateLeaderboard(){
+ if(!name){
+  $("leaderboard").textContent = "ابتدا نام خود را ثبت کنید.";
+  return;
+ }
+ $("leaderboard").innerHTML =
+  `<div class="score-row"><strong>${escapeHtml(name)}</strong><strong>${fa(points)} امتیاز · ${fa(wins)} برد</strong></div>`;
 }
 
 function saveName(){
  const value = $("nameInput").value.trim();
- if(!value) return alert("اسم خود را وارد کن.");
+ if(!value) return alert("لطفاً نام خود را وارد کن.");
+ if(value.length > 18) return alert("نام حداکثر ۱۸ حرف باشد.");
  name = value;
  localStorage.setItem("cfName",name);
  updateProfile();
- $("duelMessage").textContent = "نام بازیکن ثبت شد.";
+ setMessage("نام بازیکن ثبت شد.","good");
+}
+
+function connectSocket(){
+ if(typeof io === "undefined"){
+  setMessage("کتابخانه اتصال بارگذاری نشد. اینترنت را بررسی کن.","bad");
+  $("connectionText").textContent = "خطای اتصال";
+  return;
+ }
+
+ socket = io(SERVER,{
+  transports:["websocket","polling"],
+  reconnection:true,
+  reconnectionAttempts:10,
+  timeout:10000
+ });
+
+ socket.on("connect",()=>{
+  $("connectionText").textContent = "متصل";
+  setMessage("اتصال به سرور برقرار شد.","good");
+ });
+
+ socket.on("connect_error",()=>{
+  $("connectionText").textContent = "قطع اتصال";
+  setMessage("اتصال به سرور برقرار نشد. کمی بعد دوباره تلاش کن.","bad");
+ });
+
+ socket.on("disconnect",()=>{
+  $("connectionText").textContent = "قطع اتصال";
+  setMessage("ارتباط با سرور قطع شد.","bad");
+ });
+
+ socket.on("playersUpdated",players=>{
+  setMessage("بازیکنان: "+players.map(p=>p.name).join(" و "),"good");
+ });
+
+ socket.on("newQuestion",data=>{
+  showQuestion(data);
+ });
+
+ socket.on("scoreUpdated",players=>{
+  renderScores(players);
+ });
+
+ socket.on("gameFinished",result=>{
+  finishGame(result);
+ });
+
+ socket.on("playerDisconnected",()=>{
+  clearInterval(timerInterval);
+  $("gameMessage").textContent = "بازیکن دیگر از اتاق خارج شد.";
+  setMessage("بازیکن دیگر از مسابقه خارج شد.","bad");
+ });
 }
 
 function createRoom(){
- if(!name) return alert("اول اسمت را ثبت کن.");
+ if(!name) return alert("ابتدا نام خود را ثبت کن.");
+ if(!socket || !socket.connected) return setMessage("هنوز به سرور متصل نیستی.","bad");
+ if(roomCode) return setMessage("شما همین حالا در یک اتاق هستید.","bad");
 
- socket.emit("createRoom",name,result=>{
-  if(!result || !result.success){
-   $("duelMessage").textContent = result?.message || "خطا در ساخت اتاق.";
+ $("createButton").disabled = true;
+ setMessage("در حال ساخت اتاق...");
+
+ socket.timeout(8000).emit("createRoom",name,(error,result)=>{
+  $("createButton").disabled = false;
+
+  if(error){
+   setMessage("سرور در زمان مناسب پاسخ نداد. دوباره تلاش کن.","bad");
    return;
   }
+  if(!result || !result.success){
+   setMessage(result?.message || "ساخت اتاق ناموفق بود.","bad");
+   return;
+  }
+
   roomCode = result.roomCode;
-  $("roomCode").textContent = "کد: "+roomCode;
-  $("duelMessage").textContent = "اتاق ساخته شد. منتظر بازیکن دوم هستیم.";
+  $("roomCode").textContent = roomCode;
+  $("copyButton").style.display = "inline-block";
+  setMessage("اتاق ساخته شد! کد را برای بازیکن دوم بفرست.","good");
  });
 }
 
 function joinRoom(){
- if(!name) return alert("اول اسمت را ثبت کن.");
+ if(!name) return alert("ابتدا نام خود را ثبت کن.");
+ if(!socket || !socket.connected) return setMessage("هنوز به سرور متصل نیستی.","bad");
+ if(roomCode) return setMessage("شما همین حالا در یک اتاق هستید.","bad");
 
  const code = $("joinCode").value.trim().toUpperCase();
+ if(!/^[A-Z0-9]{6}$/.test(code)){
+  return setMessage("کد اتاق باید ۶ حرف یا عدد باشد.","bad");
+ }
 
- socket.emit("joinRoom",{roomCode:code,playerName:name},result=>{
-  if(!result || !result.success){
-   $("duelMessage").textContent = result?.message || "ورود ناموفق.";
+ $("joinButton").disabled = true;
+ setMessage("در حال ورود به اتاق...");
+
+ socket.timeout(8000).emit("joinRoom",{
+  roomCode:code,
+  playerName:name
+ },(error,result)=>{
+  $("joinButton").disabled = false;
+
+  if(error){
+   setMessage("پاسخی از سرور دریافت نشد. دوباره تلاش کن.","bad");
    return;
   }
+  if(!result || !result.success){
+   setMessage(result?.message || "ورود به اتاق ناموفق بود.","bad");
+   return;
+  }
+
   roomCode = code;
-  $("duelMessage").textContent = "با موفقیت وارد اتاق شدی!";
+  setMessage("با موفقیت وارد اتاق شدی! مسابقه در حال شروع است.","good");
  });
 }
 
-socket.on("connect",()=>{
- $("duelMessage").textContent = "اتصال به سرور برقرار شد.";
-});
+function copyCode(){
+ if(!roomCode) return;
+ if(navigator.clipboard && navigator.clipboard.writeText){
+  navigator.clipboard.writeText(roomCode)
+   .then(()=>setMessage("کد اتاق کپی شد.","good"))
+   .catch(()=>setMessage("کد اتاق: "+roomCode));
+ }else{
+  setMessage("کد اتاق: "+roomCode);
+ }
+}
 
-socket.on("connect_error",()=>{
- $("duelMessage").textContent = "اتصال به سرور برقرار نشد.";
-});
-
-socket.on("playersUpdated",players=>{
- $("duelMessage").textContent =
- "بازیکنان: "+players.map(p=>p.name).join(" و ");
-});
-
-socket.on("newQuestion",data=>{
+function showQuestion(data){
  clearInterval(timerInterval);
  answered = false;
+ gameStarted = true;
 
  $("game").style.display = "block";
  $("questionNumber").textContent =
- "سؤال "+fa(data.number)+" از ۱۰";
-
+  "سؤال "+fa(data.number)+" از ۱۰";
+ $("progressBar").style.width = (data.number * 10) + "%";
  $("questionText").textContent = data.question;
- $("gameMessage").textContent = "";
+ $("gameMessage").textContent = "یکی از گزینه‌ها را انتخاب کن.";
  $("answers").innerHTML = "";
 
  data.answers.forEach((answer,index)=>{
   const button = document.createElement("button");
   button.textContent = answer;
-
-  button.onclick = ()=>{
-   if(answered) return;
-   answered = true;
-   socket.emit("submitAnswer",{
-    roomCode,
-    answerIndex:index
-   });
-   $("gameMessage").textContent = "پاسخ ثبت شد.";
-   document.querySelectorAll(".answers button")
-    .forEach(b=>b.disabled=true);
-  };
-
+  button.onclick = ()=>submitAnswer(index,button);
   $("answers").appendChild(button);
  });
 
- let seconds = 10;
- $("timer").textContent = fa(seconds);
+ currentSeconds = data.seconds || 10;
+ $("timer").textContent = fa(currentSeconds);
 
  timerInterval = setInterval(()=>{
-  seconds--;
-  $("timer").textContent = fa(Math.max(0,seconds));
-  if(seconds<=0) clearInterval(timerInterval);
+  currentSeconds--;
+  $("timer").textContent = fa(Math.max(0,currentSeconds));
+  if(currentSeconds <= 0){
+   clearInterval(timerInterval);
+   if(!answered){
+    answered = true;
+    disableAnswers();
+    $("gameMessage").textContent = "زمان پاسخ‌گویی تمام شد.";
+   }
+  }
  },1000);
-});
 
-socket.on("scoreUpdated",players=>{
- $("scores").innerHTML = players.map(p=>
-  `<div class="stat"><strong>${escapeHtml(p.name)}</strong><strong>${fa(p.score)} امتیاز</strong></div>`
- ).join("");
-});
+ $("game").scrollIntoView({behavior:"smooth",block:"start"});
+}
 
-socket.on("gameFinished",result=>{
+function submitAnswer(index,button){
+ if(answered || !roomCode || !socket || !socket.connected) return;
+
+ answered = true;
+ button.classList.add("selected");
+ disableAnswers();
+
+ socket.emit("submitAnswer",{
+  roomCode:roomCode,
+  answerIndex:index
+ });
+
+ $("gameMessage").textContent = "پاسخ ثبت شد؛ منتظر رقیب هستیم.";
+}
+
+function disableAnswers(){
+ document.querySelectorAll(".answers button").forEach(button=>{
+  button.disabled = true;
+ });
+}
+
+function renderScores(players){
+ $("scores").innerHTML = "";
+ players.forEach(player=>{
+  const row = document.createElement("div");
+  row.className = "score-row";
+
+  const playerName = document.createElement("strong");
+  playerName.textContent = player.name;
+
+  const score = document.createElement("strong");
+  score.textContent = fa(player.score) + " امتیاز";
+
+  row.append(playerName,score);
+  $("scores").appendChild(row);
+ });
+}
+
+function finishGame(result){
  clearInterval(timerInterval);
- $("questionText").textContent = "مسابقه تمام شد!";
+ gameStarted = false;
+
+ const players = result.players || [];
+ $("questionText").textContent = "مسابقه به پایان رسید!";
  $("answers").innerHTML = "";
- const players = result.players;
- const winner = players.reduce((a,b)=>a.score>=b.score?a:b);
- $("gameMessage").textContent =
- players.length===2 && players[0].score===players[1].score
- ? "مسابقه مساوی شد!"
- : "برنده: "+winner.name;
-});
+ $("timer").textContent = "✓";
+ $("progressBar").style.width = "100%";
+ renderScores(players);
 
-socket.on("playerDisconnected",()=>{
- clearInterval(timerInterval);
- $("gameMessage").textContent = "بازیکن دیگر از اتاق خارج شد.";
-});
+ if(players.length === 2 && players[0].score === players[1].score){
+  $("gameMessage").textContent = "مسابقه مساوی شد!";
+ }else if(players.length){
+  const winner = players.reduce((a,b)=>a.score >= b.score ? a : b);
+  $("gameMessage").textContent = "برنده مسابقه: " + winner.name;
+
+  const myResult = players.find(p=>p.name === name);
+  if(myResult){
+   points += myResult.score;
+   localStorage.setItem("cfPoints",points);
+
+   if(winner.name === name){
+    wins++;
+    localStorage.setItem("cfWins",wins);
+   }
+   updateProfile();
+  }
+ }
+
+ roomCode = "";
+ $("roomCode").textContent = "";
+ $("copyButton").style.display = "none";
+ setMessage("مسابقه تمام شد. برای بازی جدید اتاق تازه بساز.","good");
+}
+
+function leaveNotice(){
+ alert("برای خروج از مسابقه، صفحه را ببند یا دوباره بارگذاری کن. در نسخه بعدی دکمه خروج مستقل اضافه می‌کنیم.");
+}
 
 function escapeHtml(value){
  return String(value).replace(/[&<>"']/g,c=>({
- "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
  }[c]));
 }
 
+function scrollToDuel(){
+ $("duel").scrollIntoView({behavior:"smooth"});
+}
+function scrollToProfile(){
+ $("profile").scrollIntoView({behavior:"smooth"});
+}
+
 updateProfile();
+connectSocket();
 </script>
 </body>
 </html>
