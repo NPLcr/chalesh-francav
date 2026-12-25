@@ -82,7 +82,6 @@ function getPlayerKey(value, socketId) {
     return value;
   }
 
-  // Temporary identity until the frontend sends a permanent ID.
   return "guest_" + socketId;
 }
 
@@ -102,31 +101,62 @@ function publicRoom(room) {
   }));
 }
 
+function clearRoomTimers(room) {
+  if (room.timer) {
+    clearTimeout(room.timer);
+    room.timer = null;
+  }
+
+  if (room.advanceTimer) {
+    clearTimeout(room.advanceTimer);
+    room.advanceTimer = null;
+  }
+}
+
 async function startMatch(code) {
   const room = rooms[code];
-  if (!room || room.started || room.players.length !== 2) return;
+
+  if (!room || room.started || room.players.length !== 2) {
+    return;
+  }
 
   room.started = true;
   room.matchId = crypto.randomUUID();
 
-  await db.query(
-    "INSERT INTO matches (id, room_code) VALUES ($1, $2)",
-    [room.matchId, code]
-  );
+  try {
+    await db.query(
+      "INSERT INTO matches (id, room_code) VALUES ($1, $2)",
+      [room.matchId, code]
+    );
 
-  for (const player of room.players) {
-    await db.query(`
-      INSERT INTO match_players (match_id, player_key)
-      VALUES ($1, $2)
-    `, [room.matchId, player.key]);
+    for (const player of room.players) {
+      await db.query(`
+        INSERT INTO match_players (match_id, player_key)
+        VALUES ($1, $2)
+      `, [room.matchId, player.key]);
+    }
+
+    console.log("Match started:", code);
+    nextQuestion(code);
+
+  } catch (error) {
+    console.error("Start match error:", error);
+
+    room.started = false;
+    room.matchId = null;
+
+    io.to(code).emit("gameError", {
+      message: "شروع مسابقه با خطا مواجه شد."
+    });
   }
-
-  nextQuestion(code);
 }
 
 function nextQuestion(code) {
   const room = rooms[code];
-  if (!room || room.finished) return;
+
+  if (!room || room.finished || room.transitioning) {
+    return;
+  }
 
   if (room.index >= questions.length) {
     finishMatch(code).catch(error => {
@@ -135,9 +165,15 @@ function nextQuestion(code) {
     return;
   }
 
+  clearRoomTimers(room);
+
   room.answered = new Set();
+  room.transitioning = false;
+  room.questionStartedAt = Date.now();
 
   const question = questions[room.index];
+
+  console.log("Question started:", room.index + 1, code);
 
   io.to(code).emit("newQuestion", {
     number: room.index + 1,
@@ -147,17 +183,54 @@ function nextQuestion(code) {
   });
 
   room.timer = setTimeout(() => {
-    room.index++;
-    nextQuestion(code);
+    console.log("Question time ended:", room.index + 1, code);
+    advanceQuestion(code);
   }, 10000);
+}
+
+function advanceQuestion(code) {
+  const room = rooms[code];
+
+  if (!room || room.finished || room.transitioning) {
+    return;
+  }
+
+  room.transitioning = true;
+
+  if (room.timer) {
+    clearTimeout(room.timer);
+    room.timer = null;
+  }
+
+  if (room.advanceTimer) {
+    clearTimeout(room.advanceTimer);
+  }
+
+  room.index++;
+
+  console.log("Moving to next question:", room.index + 1, code);
+
+  room.advanceTimer = setTimeout(() => {
+    if (rooms[code] !== room || room.finished) {
+      return;
+    }
+
+    room.advanceTimer = null;
+    room.transitioning = false;
+
+    nextQuestion(code);
+  }, 1000);
 }
 
 async function finishMatch(code) {
   const room = rooms[code];
-  if (!room || room.finished) return;
 
-  room.finished = true;
-  clearTimeout(room.timer);
+  if (!room || room.finished || room.finishing) {
+    return;
+  }
+
+  room.finishing = true;
+  clearRoomTimers(room);
 
   const players = publicRoom(room);
 
@@ -202,15 +275,23 @@ async function finishMatch(code) {
     `, [room.matchId]);
 
     await client.query("COMMIT");
+
+    room.finished = true;
+    room.finishing = false;
+
+    console.log("Match finished:", code);
+
+    io.to(code).emit("gameFinished", { players });
+    io.emit("leaderboardUpdated");
+
   } catch (error) {
     await client.query("ROLLBACK");
+    room.finishing = false;
     throw error;
+
   } finally {
     client.release();
   }
-
-  io.to(code).emit("gameFinished", { players });
-  io.emit("leaderboardUpdated");
 }
 
 app.get("/", (req, res) => {
@@ -230,8 +311,9 @@ app.get("/api/leaderboard", async (req, res) => {
     `);
 
     res.json(result.rows);
+
   } catch (error) {
-    console.error(error);
+    console.error("Leaderboard error:", error);
     res.status(500).json({ error: "Database error" });
   }
 });
@@ -248,12 +330,15 @@ app.get("/api/profile/:playerKey", async (req, res) => {
     `, [req.params.playerKey]);
 
     if (!result.rows.length) {
-      return res.status(404).json({ error: "Player not found" });
+      return res.status(404).json({
+        error: "Player not found"
+      });
     }
 
     res.json(result.rows[0]);
+
   } catch (error) {
-    console.error(error);
+    console.error("Profile error:", error);
     res.status(500).json({ error: "Database error" });
   }
 });
@@ -262,7 +347,6 @@ io.on("connection", socket => {
   console.log("Player connected:", socket.id);
 
   socket.on("createRoom", async (payload, callback) => {
-    // Supports the current frontend and the upgraded frontend.
     const playerName =
       typeof payload === "string" ? payload : payload?.name;
 
@@ -287,9 +371,12 @@ io.on("connection", socket => {
       await savePlayer(player);
 
       let code;
+
       do {
         code = crypto.randomBytes(4)
-          .toString("hex").slice(0, 6).toUpperCase();
+          .toString("hex")
+          .slice(0, 6)
+          .toUpperCase();
       } while (rooms[code]);
 
       rooms[code] = {
@@ -298,15 +385,26 @@ io.on("connection", socket => {
         answered: new Set(),
         started: false,
         finished: false,
+        finishing: false,
+        transitioning: false,
         timer: null,
-        matchId: null
+        advanceTimer: null,
+        matchId: null,
+        questionStartedAt: null
       };
 
       socket.join(code);
 
-      callback?.({ success: true, roomCode: code });
+      console.log("Room created:", code);
+
+      callback?.({
+        success: true,
+        roomCode: code
+      });
+
     } catch (error) {
-      console.error(error);
+      console.error("Create room error:", error);
+
       callback?.({
         success: false,
         message: "خطا در ذخیره اطلاعات بازیکن."
@@ -315,7 +413,10 @@ io.on("connection", socket => {
   });
 
   socket.on("joinRoom", async (data, callback) => {
-    const code = String(data?.roomCode || "").toUpperCase();
+    const code = String(data?.roomCode || "")
+      .trim()
+      .toUpperCase();
+
     const room = rooms[code];
 
     if (!room || room.started || room.players.length >= 2) {
@@ -347,11 +448,18 @@ io.on("connection", socket => {
 
       io.to(code).emit("playersUpdated", publicRoom(room));
 
+      console.log("Player joined room:", code);
+
+      callback?.({
+        success: true,
+        roomCode: code
+      });
+
       await startMatch(code);
 
-      callback?.({ success: true, roomCode: code });
     } catch (error) {
-      console.error(error);
+      console.error("Join room error:", error);
+
       callback?.({
         success: false,
         message: "خطا در شروع مسابقه."
@@ -360,19 +468,42 @@ io.on("connection", socket => {
   });
 
   socket.on("submitAnswer", ({ roomCode, answerIndex } = {}) => {
-    const room = rooms[roomCode];
+    const code = String(roomCode || "").trim().toUpperCase();
+    const room = rooms[code];
 
-    if (!room || !room.started || room.finished) return;
+    if (
+      !room ||
+      !room.started ||
+      room.finished ||
+      room.finishing ||
+      room.transitioning
+    ) {
+      return;
+    }
 
     if (
       !Number.isInteger(answerIndex) ||
       answerIndex < 0 ||
       answerIndex > 2
-    ) return;
+    ) {
+      return;
+    }
 
-    const player = room.players.find(p => p.id === socket.id);
+    if (room.index >= questions.length) {
+      return;
+    }
 
-    if (!player || room.answered.has(socket.id)) return;
+    if (Date.now() - room.questionStartedAt >= 10000) {
+      return;
+    }
+
+    const player = room.players.find(
+      p => p.id === socket.id
+    );
+
+    if (!player || room.answered.has(socket.id)) {
+      return;
+    }
 
     room.answered.add(socket.id);
 
@@ -380,24 +511,31 @@ io.on("connection", socket => {
       player.score += 5;
     }
 
-    io.to(roomCode).emit("scoreUpdated", publicRoom(room));
+    console.log(
+      "Answer received:",
+      player.name,
+      "Question:",
+      room.index + 1,
+      "Answers:",
+      room.answered.size
+    );
 
-    if (room.answered.size === 2) {
-      clearTimeout(room.timer);
-      room.index++;
+    io.to(code).emit("scoreUpdated", publicRoom(room));
 
-      setTimeout(() => {
-        nextQuestion(roomCode);
-      }, 1000);
+    if (room.answered.size === room.players.length) {
+      console.log("Both players answered:", code);
+      advanceQuestion(code);
     }
   });
 
   socket.on("disconnect", () => {
+    console.log("Player disconnected:", socket.id);
+
     for (const code of Object.keys(rooms)) {
       const room = rooms[code];
 
       if (room.players.some(p => p.id === socket.id)) {
-        clearTimeout(room.timer);
+        clearRoomTimers(room);
 
         if (room.matchId && !room.finished) {
           db.query(`
@@ -408,6 +546,7 @@ io.on("connection", socket => {
         }
 
         io.to(code).emit("playerDisconnected");
+
         delete rooms[code];
       }
     }
@@ -420,7 +559,9 @@ async function startServer() {
   const PORT = process.env.PORT || 3000;
 
   server.listen(PORT, () => {
-    console.log("Chalesh Francav server running on port " + PORT);
+    console.log(
+      "Chalesh Francav server running on port " + PORT
+    );
   });
 }
 
