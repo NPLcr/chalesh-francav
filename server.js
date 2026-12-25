@@ -1,4 +1,3 @@
-
 const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
@@ -19,10 +18,27 @@ if (!process.env.DATABASE_URL) {
 }
 
 const db = new Pool({
-  connectionString: process.env.DATABASE_URL
+  connectionString: process.env.DATABASE_URL,
+  ssl: process.env.DATABASE_URL.includes("localhost")
+    ? false
+    : { rejectUnauthorized: false }
 });
 
 const rooms = {};
+
+const PLACEMENT_MATCHES = 10;
+const START_ELO = 1000;
+const ELO_K = 32;
+
+const RANKS = [
+  { key: "bronze", name: "Bronze", min: 0 },
+  { key: "silver", name: "Silver", min: 800 },
+  { key: "gold", name: "Gold", min: 1100 },
+  { key: "all-star", name: "All-Star", min: 1300 },
+  { key: "legend", name: "Legend", min: 1500 },
+  { key: "world-class", name: "World Class", min: 1700 },
+  { key: "hall-of-fame", name: "Hall of Fame", min: 1900 }
+];
 
 const questions = [
   { q: "پایتخت ایران کجاست؟", a: ["تهران", "شیراز", "تبریز"], correct: 0 },
@@ -63,9 +79,23 @@ async function initializeDatabase() {
       placement INTEGER,
       PRIMARY KEY (match_id, player_key)
     );
+
+    ALTER TABLE players
+      ADD COLUMN IF NOT EXISTS elo INTEGER NOT NULL DEFAULT 1000,
+      ADD COLUMN IF NOT EXISTS rank_key VARCHAR(30) NOT NULL DEFAULT 'silver',
+      ADD COLUMN IF NOT EXISTS placement_matches INTEGER NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS is_placed BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS win_streak INTEGER NOT NULL DEFAULT 0,
+      ADD COLUMN IF NOT EXISTS best_streak INTEGER NOT NULL DEFAULT 0;
+
+    ALTER TABLE match_players
+      ADD COLUMN IF NOT EXISTS elo_change INTEGER NOT NULL DEFAULT 0;
+
+    ALTER TABLE matches
+      ADD COLUMN IF NOT EXISTS mode VARCHAR(20) NOT NULL DEFAULT 'ranked';
   `);
 
-  console.log("Database tables are ready.");
+  console.log("WOLVES database is ready.");
 }
 
 function validName(value) {
@@ -85,20 +115,32 @@ function getPlayerKey(value, socketId) {
   return "guest_" + socketId;
 }
 
-async function savePlayer(player) {
-  await db.query(`
-    INSERT INTO players (player_key, display_name)
-    VALUES ($1, $2)
-    ON CONFLICT (player_key)
-    DO UPDATE SET display_name = EXCLUDED.display_name
-  `, [player.key, player.name]);
+function getRank(elo) {
+  let rank = RANKS[0];
+
+  for (const item of RANKS) {
+    if (elo >= item.min) rank = item;
+  }
+
+  return rank;
+}
+
+function getPlayerPublic(player) {
+  const rank = getRank(player.elo);
+
+  return {
+    name: player.name,
+    score: player.score,
+    elo: player.elo,
+    rank: rank.name,
+    rankKey: rank.key,
+    isPlaced: player.isPlaced,
+    placementMatches: player.placementMatches
+  };
 }
 
 function publicRoom(room) {
-  return room.players.map(player => ({
-    name: player.name,
-    score: player.score
-  }));
+  return room.players.map(getPlayerPublic);
 }
 
 function clearRoomTimers(room) {
@@ -113,6 +155,53 @@ function clearRoomTimers(room) {
   }
 }
 
+async function savePlayer(player) {
+  await db.query(`
+    INSERT INTO players (player_key, display_name)
+    VALUES ($1, $2)
+    ON CONFLICT (player_key)
+    DO UPDATE SET display_name = EXCLUDED.display_name
+  `, [player.key, player.name]);
+}
+
+async function loadPlayer(playerKey, socketId, playerName) {
+  await savePlayer({
+    key: playerKey,
+    name: playerName
+  });
+
+  const result = await db.query(`
+    SELECT player_key, display_name, elo, rank_key,
+           placement_matches, is_placed, win_streak, best_streak
+    FROM players
+    WHERE player_key = $1
+  `, [playerKey]);
+
+  const row = result.rows[0];
+
+  return {
+    id: socketId,
+    key: row.player_key,
+    name: row.display_name,
+    score: 0,
+    elo: Number(row.elo),
+    rank: row.rank_key,
+    placementMatches: Number(row.placement_matches),
+    isPlaced: row.is_placed,
+    winStreak: Number(row.win_streak),
+    bestStreak: Number(row.best_streak)
+  };
+}
+
+function expectedScore(a, b) {
+  return 1 / (1 + Math.pow(10, (b - a) / 400));
+}
+
+function calculateElo(player, opponent, result) {
+  const expected = expectedScore(player.elo, opponent.elo);
+  return Math.round(ELO_K * (result - expected));
+}
+
 async function startMatch(code) {
   const room = rooms[code];
 
@@ -125,8 +214,8 @@ async function startMatch(code) {
 
   try {
     await db.query(
-      "INSERT INTO matches (id, room_code) VALUES ($1, $2)",
-      [room.matchId, code]
+      "INSERT INTO matches (id, room_code, mode) VALUES ($1, $2, $3)",
+      [room.matchId, code, room.mode || "ranked"]
     );
 
     for (const player of room.players) {
@@ -136,7 +225,10 @@ async function startMatch(code) {
       `, [room.matchId, player.key]);
     }
 
-    console.log("Match started:", code);
+    io.to(code).emit("matchStarted", {
+      mode: room.mode || "ranked"
+    });
+
     nextQuestion(code);
 
   } catch (error) {
@@ -154,14 +246,10 @@ async function startMatch(code) {
 function nextQuestion(code) {
   const room = rooms[code];
 
-  if (!room || room.finished || room.transitioning) {
-    return;
-  }
+  if (!room || room.finished || room.transitioning) return;
 
   if (room.index >= questions.length) {
-    finishMatch(code).catch(error => {
-      console.error("Finish match error:", error);
-    });
+    finishMatch(code).catch(console.error);
     return;
   }
 
@@ -173,8 +261,6 @@ function nextQuestion(code) {
 
   const question = questions[room.index];
 
-  console.log("Question started:", room.index + 1, code);
-
   io.to(code).emit("newQuestion", {
     number: room.index + 1,
     question: question.q,
@@ -183,7 +269,6 @@ function nextQuestion(code) {
   });
 
   room.timer = setTimeout(() => {
-    console.log("Question time ended:", room.index + 1, code);
     advanceQuestion(code);
   }, 10000);
 }
@@ -191,9 +276,7 @@ function nextQuestion(code) {
 function advanceQuestion(code) {
   const room = rooms[code];
 
-  if (!room || room.finished || room.transitioning) {
-    return;
-  }
+  if (!room || room.finished || room.transitioning) return;
 
   room.transitioning = true;
 
@@ -202,18 +285,10 @@ function advanceQuestion(code) {
     room.timer = null;
   }
 
-  if (room.advanceTimer) {
-    clearTimeout(room.advanceTimer);
-  }
-
   room.index++;
 
-  console.log("Moving to next question:", room.index + 1, code);
-
   room.advanceTimer = setTimeout(() => {
-    if (rooms[code] !== room || room.finished) {
-      return;
-    }
+    if (rooms[code] !== room || room.finished) return;
 
     room.advanceTimer = null;
     room.transitioning = false;
@@ -225,47 +300,96 @@ function advanceQuestion(code) {
 async function finishMatch(code) {
   const room = rooms[code];
 
-  if (!room || room.finished || room.finishing) {
-    return;
-  }
+  if (!room || room.finished || room.finishing) return;
 
   room.finishing = true;
   clearRoomTimers(room);
 
-  const players = publicRoom(room);
+  const players = room.players;
+  const a = players[0];
+  const b = players[1];
 
-  const sorted = [...room.players].sort(
-    (a, b) => b.score - a.score
-  );
+  let resultA = 0.5;
+  let resultB = 0.5;
+
+  if (a.score > b.score) {
+    resultA = 1;
+    resultB = 0;
+  } else if (b.score > a.score) {
+    resultA = 0;
+    resultB = 1;
+  }
+
+  const changeA = calculateElo(a, b, resultA);
+  const changeB = calculateElo(b, a, resultB);
+
+  const newEloA = Math.max(100, a.elo + changeA);
+  const newEloB = Math.max(100, b.elo + changeB);
 
   const client = await db.connect();
 
   try {
     await client.query("BEGIN");
 
-    for (const player of room.players) {
-      const placement =
-        room.players[0].score === room.players[1].score
-          ? 1
-          : sorted.indexOf(player) + 1;
+    const updates = [
+      { player: a, change: changeA, elo: newEloA, result: resultA },
+      { player: b, change: changeB, elo: newEloB, result: resultB }
+    ];
+
+    for (const item of updates) {
+      const p = item.player;
+      const won = item.result === 1;
+      const streak = won ? p.winStreak + 1 : 0;
+      const best = Math.max(p.bestStreak, streak);
+      const placementMatches = Math.min(
+        PLACEMENT_MATCHES,
+        p.placementMatches + 1
+      );
+      const isPlaced = placementMatches >= PLACEMENT_MATCHES;
+      const rank = getRank(item.elo);
 
       await client.query(`
         UPDATE match_players
-        SET score = $1, placement = $2
-        WHERE match_id = $3 AND player_key = $4
-      `, [player.score, placement, room.matchId, player.key]);
+        SET score = $1, placement = $2, elo_change = $3
+        WHERE match_id = $4 AND player_key = $5
+      `, [
+        p.score,
+        resultA === resultB ? 1 : won ? 1 : 2,
+        item.change,
+        room.matchId,
+        p.key
+      ]);
 
       await client.query(`
         UPDATE players
         SET total_points = total_points + $1,
             matches_played = matches_played + 1,
-            wins = wins + $2
-        WHERE player_key = $3
+            wins = wins + $2,
+            elo = $3,
+            rank_key = $4,
+            placement_matches = $5,
+            is_placed = $6,
+            win_streak = $7,
+            best_streak = $8
+        WHERE player_key = $9
       `, [
-        player.score,
-        placement === 1 && sorted[0].score !== sorted[1].score ? 1 : 0,
-        player.key
+        p.score,
+        won ? 1 : 0,
+        item.elo,
+        rank.key,
+        placementMatches,
+        isPlaced,
+        streak,
+        best,
+        p.key
       ]);
+
+      p.elo = item.elo;
+      p.rank = rank.key;
+      p.placementMatches = placementMatches;
+      p.isPlaced = isPlaced;
+      p.winStreak = streak;
+      p.bestStreak = best;
     }
 
     await client.query(`
@@ -279,14 +403,23 @@ async function finishMatch(code) {
     room.finished = true;
     room.finishing = false;
 
-    console.log("Match finished:", code);
+    const finalPlayers = players.map((p, index) => ({
+      ...getPlayerPublic(p),
+      score: p.score,
+      eloChange: index === 0 ? changeA : changeB
+    }));
 
-    io.to(code).emit("gameFinished", { players });
+    io.to(code).emit("gameFinished", {
+      players: finalPlayers,
+      mode: room.mode || "ranked"
+    });
+
     io.emit("leaderboardUpdated");
 
   } catch (error) {
     await client.query("ROLLBACK");
     room.finishing = false;
+    console.error("Finish match error:", error);
     throw error;
 
   } finally {
@@ -295,7 +428,7 @@ async function finishMatch(code) {
 }
 
 app.get("/", (req, res) => {
-  res.send("Chalesh Francav Server is Online!");
+  res.send("WOLVES Server Online!");
 });
 
 app.get("/api/leaderboard", async (req, res) => {
@@ -304,9 +437,14 @@ app.get("/api/leaderboard", async (req, res) => {
       SELECT display_name AS name,
              total_points AS points,
              wins,
-             matches_played
+             matches_played,
+             elo,
+             rank_key,
+             placement_matches,
+             is_placed,
+             win_streak
       FROM players
-      ORDER BY total_points DESC, wins DESC
+      ORDER BY elo DESC, wins DESC, total_points DESC
       LIMIT 50
     `);
 
@@ -324,7 +462,13 @@ app.get("/api/profile/:playerKey", async (req, res) => {
       SELECT display_name AS name,
              total_points AS points,
              wins,
-             matches_played
+             matches_played,
+             elo,
+             rank_key,
+             placement_matches,
+             is_placed,
+             win_streak,
+             best_streak
       FROM players
       WHERE player_key = $1
     `, [req.params.playerKey]);
@@ -343,10 +487,36 @@ app.get("/api/profile/:playerKey", async (req, res) => {
   }
 });
 
+app.get("/api/history/:playerKey", async (req, res) => {
+  try {
+    const result = await db.query(`
+      SELECT m.id, m.room_code, m.status, m.created_at,
+             mp.score, mp.placement, mp.elo_change,
+             opponent.display_name AS opponent_name
+      FROM match_players mp
+      JOIN matches m ON m.id = mp.match_id
+      JOIN match_players other
+        ON other.match_id = mp.match_id
+       AND other.player_key <> mp.player_key
+      JOIN players opponent ON opponent.player_key = other.player_key
+      WHERE mp.player_key = $1
+        AND m.status = 'finished'
+      ORDER BY m.finished_at DESC
+      LIMIT 20
+    `, [req.params.playerKey]);
+
+    res.json(result.rows);
+
+  } catch (error) {
+    console.error("History error:", error);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
 io.on("connection", socket => {
   console.log("Player connected:", socket.id);
 
-  socket.on("createRoom", async (payload, callback) => {
+  socket.on("createRoom", async (payload = {}, callback) => {
     const playerName =
       typeof payload === "string" ? payload : payload?.name;
 
@@ -361,14 +531,8 @@ io.on("connection", socket => {
     }
 
     try {
-      const player = {
-        id: socket.id,
-        key: getPlayerKey(playerId, socket.id),
-        name: playerName.trim(),
-        score: 0
-      };
-
-      await savePlayer(player);
+      const key = getPlayerKey(playerId, socket.id);
+      const player = await loadPlayer(key, socket.id, playerName.trim());
 
       let code;
 
@@ -390,12 +554,11 @@ io.on("connection", socket => {
         timer: null,
         advanceTimer: null,
         matchId: null,
-        questionStartedAt: null
+        questionStartedAt: null,
+        mode: "ranked"
       };
 
       socket.join(code);
-
-      console.log("Room created:", code);
 
       callback?.({
         success: true,
@@ -412,8 +575,8 @@ io.on("connection", socket => {
     }
   });
 
-  socket.on("joinRoom", async (data, callback) => {
-    const code = String(data?.roomCode || "")
+  socket.on("joinRoom", async (data = {}, callback) => {
+    const code = String(data.roomCode || "")
       .trim()
       .toUpperCase();
 
@@ -426,7 +589,7 @@ io.on("connection", socket => {
       });
     }
 
-    if (!validName(data?.playerName)) {
+    if (!validName(data.playerName)) {
       return callback?.({
         success: false,
         message: "نام نامعتبر است."
@@ -434,21 +597,25 @@ io.on("connection", socket => {
     }
 
     try {
-      const player = {
-        id: socket.id,
-        key: getPlayerKey(data?.playerId, socket.id),
-        name: data.playerName.trim(),
-        score: 0
-      };
+      const key = getPlayerKey(data.playerId, socket.id);
 
-      await savePlayer(player);
+      if (room.players.some(p => p.key === key)) {
+        return callback?.({
+          success: false,
+          message: "نمی‌توانی با همان حساب وارد اتاق خودت شوی."
+        });
+      }
+
+      const player = await loadPlayer(
+        key,
+        socket.id,
+        data.playerName.trim()
+      );
 
       room.players.push(player);
       socket.join(code);
 
       io.to(code).emit("playersUpdated", publicRoom(room));
-
-      console.log("Player joined room:", code);
 
       callback?.({
         success: true,
@@ -462,7 +629,7 @@ io.on("connection", socket => {
 
       callback?.({
         success: false,
-        message: "خطا در شروع مسابقه."
+        message: "خطا در ورود به اتاق."
       });
     }
   });
@@ -477,33 +644,22 @@ io.on("connection", socket => {
       room.finished ||
       room.finishing ||
       room.transitioning
-    ) {
-      return;
-    }
+    ) return;
 
     if (
       !Number.isInteger(answerIndex) ||
       answerIndex < 0 ||
       answerIndex > 2
-    ) {
-      return;
-    }
+    ) return;
 
-    if (room.index >= questions.length) {
-      return;
-    }
+    if (
+      room.index >= questions.length ||
+      Date.now() - room.questionStartedAt >= 10000
+    ) return;
 
-    if (Date.now() - room.questionStartedAt >= 10000) {
-      return;
-    }
+    const player = room.players.find(p => p.id === socket.id);
 
-    const player = room.players.find(
-      p => p.id === socket.id
-    );
-
-    if (!player || room.answered.has(socket.id)) {
-      return;
-    }
+    if (!player || room.answered.has(socket.id)) return;
 
     room.answered.add(socket.id);
 
@@ -511,19 +667,9 @@ io.on("connection", socket => {
       player.score += 5;
     }
 
-    console.log(
-      "Answer received:",
-      player.name,
-      "Question:",
-      room.index + 1,
-      "Answers:",
-      room.answered.size
-    );
-
     io.to(code).emit("scoreUpdated", publicRoom(room));
 
     if (room.answered.size === room.players.length) {
-      console.log("Both players answered:", code);
       advanceQuestion(code);
     }
   });
@@ -546,7 +692,6 @@ io.on("connection", socket => {
         }
 
         io.to(code).emit("playerDisconnected");
-
         delete rooms[code];
       }
     }
@@ -559,9 +704,7 @@ async function startServer() {
   const PORT = process.env.PORT || 3000;
 
   server.listen(PORT, () => {
-    console.log(
-      "Chalesh Francav server running on port " + PORT
-    );
+    console.log("WOLVES server running on port " + PORT);
   });
 }
 
