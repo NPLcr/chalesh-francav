@@ -2,6 +2,8 @@
 const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
+const { Pool } = require("pg");
+const crypto = require("crypto");
 
 const app = express();
 const server = http.createServer(app);
@@ -10,8 +12,14 @@ const io = new Server(server, {
   cors: { origin: "*" }
 });
 
-app.get("/", (req, res) => {
-  res.send("Chalesh Francav Server is Online!");
+app.use(express.json());
+
+if (!process.env.DATABASE_URL) {
+  throw new Error("DATABASE_URL is missing!");
+}
+
+const db = new Pool({
+  connectionString: process.env.DATABASE_URL
 });
 
 const rooms = {};
@@ -29,26 +37,106 @@ const questions = [
   { q: "۲ × ۱۲ چند می‌شود؟", a: ["۲۲", "۲۴", "۲۶"], correct: 1 }
 ];
 
+async function initializeDatabase() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS players (
+      player_key TEXT PRIMARY KEY,
+      display_name VARCHAR(18) NOT NULL,
+      total_points INTEGER NOT NULL DEFAULT 0,
+      wins INTEGER NOT NULL DEFAULT 0,
+      matches_played INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS matches (
+      id UUID PRIMARY KEY,
+      room_code VARCHAR(6) NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'playing',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      finished_at TIMESTAMPTZ
+    );
+
+    CREATE TABLE IF NOT EXISTS match_players (
+      match_id UUID NOT NULL REFERENCES matches(id),
+      player_key TEXT NOT NULL REFERENCES players(player_key),
+      score INTEGER NOT NULL DEFAULT 0,
+      placement INTEGER,
+      PRIMARY KEY (match_id, player_key)
+    );
+  `);
+
+  console.log("Database tables are ready.");
+}
+
+function validName(value) {
+  return typeof value === "string" &&
+    value.trim().length > 0 &&
+    value.trim().length <= 18;
+}
+
+function getPlayerKey(value, socketId) {
+  if (
+    typeof value === "string" &&
+    /^[a-zA-Z0-9_-]{8,80}$/.test(value)
+  ) {
+    return value;
+  }
+
+  // Temporary identity until the frontend sends a permanent ID.
+  return "guest_" + socketId;
+}
+
+async function savePlayer(player) {
+  await db.query(`
+    INSERT INTO players (player_key, display_name)
+    VALUES ($1, $2)
+    ON CONFLICT (player_key)
+    DO UPDATE SET display_name = EXCLUDED.display_name
+  `, [player.key, player.name]);
+}
+
 function publicRoom(room) {
-  return room.players.map(p => ({
-    name: p.name,
-    score: p.score
+  return room.players.map(player => ({
+    name: player.name,
+    score: player.score
   }));
+}
+
+async function startMatch(code) {
+  const room = rooms[code];
+  if (!room || room.started || room.players.length !== 2) return;
+
+  room.started = true;
+  room.matchId = crypto.randomUUID();
+
+  await db.query(
+    "INSERT INTO matches (id, room_code) VALUES ($1, $2)",
+    [room.matchId, code]
+  );
+
+  for (const player of room.players) {
+    await db.query(`
+      INSERT INTO match_players (match_id, player_key)
+      VALUES ($1, $2)
+    `, [room.matchId, player.key]);
+  }
+
+  nextQuestion(code);
 }
 
 function nextQuestion(code) {
   const room = rooms[code];
   if (!room || room.finished) return;
 
-  if (room.index >= 10) {
-    room.finished = true;
-    io.to(code).emit("gameFinished", {
-      players: publicRoom(room)
+  if (room.index >= questions.length) {
+    finishMatch(code).catch(error => {
+      console.error("Finish match error:", error);
     });
     return;
   }
 
-  room.answered = [];
+  room.answered = new Set();
+
   const question = questions[room.index];
 
   io.to(code).emit("newQuestion", {
@@ -64,72 +152,229 @@ function nextQuestion(code) {
   }, 10000);
 }
 
-io.on("connection", socket => {
+async function finishMatch(code) {
+  const room = rooms[code];
+  if (!room || room.finished) return;
 
-  socket.on("createRoom", (playerName, callback) => {
-    if (typeof playerName !== "string" ||
-        !playerName.trim() || playerName.length > 18) {
-      return callback({ success: false, message: "نام نامعتبر است." });
+  room.finished = true;
+  clearTimeout(room.timer);
+
+  const players = publicRoom(room);
+
+  const sorted = [...room.players].sort(
+    (a, b) => b.score - a.score
+  );
+
+  const client = await db.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    for (const player of room.players) {
+      const placement =
+        room.players[0].score === room.players[1].score
+          ? 1
+          : sorted.indexOf(player) + 1;
+
+      await client.query(`
+        UPDATE match_players
+        SET score = $1, placement = $2
+        WHERE match_id = $3 AND player_key = $4
+      `, [player.score, placement, room.matchId, player.key]);
+
+      await client.query(`
+        UPDATE players
+        SET total_points = total_points + $1,
+            matches_played = matches_played + 1,
+            wins = wins + $2
+        WHERE player_key = $3
+      `, [
+        player.score,
+        placement === 1 && sorted[0].score !== sorted[1].score ? 1 : 0,
+        player.key
+      ]);
     }
 
-    const code = Math.random().toString(36)
-      .slice(2, 8).toUpperCase();
+    await client.query(`
+      UPDATE matches
+      SET status = 'finished', finished_at = NOW()
+      WHERE id = $1
+    `, [room.matchId]);
 
-    rooms[code] = {
-      players: [{
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  io.to(code).emit("gameFinished", { players });
+  io.emit("leaderboardUpdated");
+}
+
+app.get("/", (req, res) => {
+  res.send("Chalesh Francav Server is Online!");
+});
+
+app.get("/api/leaderboard", async (req, res) => {
+  try {
+    const result = await db.query(`
+      SELECT display_name AS name,
+             total_points AS points,
+             wins,
+             matches_played
+      FROM players
+      ORDER BY total_points DESC, wins DESC
+      LIMIT 50
+    `);
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+app.get("/api/profile/:playerKey", async (req, res) => {
+  try {
+    const result = await db.query(`
+      SELECT display_name AS name,
+             total_points AS points,
+             wins,
+             matches_played
+      FROM players
+      WHERE player_key = $1
+    `, [req.params.playerKey]);
+
+    if (!result.rows.length) {
+      return res.status(404).json({ error: "Player not found" });
+    }
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: "Database error" });
+  }
+});
+
+io.on("connection", socket => {
+  console.log("Player connected:", socket.id);
+
+  socket.on("createRoom", async (payload, callback) => {
+    // Supports the current frontend and the upgraded frontend.
+    const playerName =
+      typeof payload === "string" ? payload : payload?.name;
+
+    const playerId =
+      typeof payload === "object" ? payload?.playerId : null;
+
+    if (!validName(playerName)) {
+      return callback?.({
+        success: false,
+        message: "نام نامعتبر است."
+      });
+    }
+
+    try {
+      const player = {
         id: socket.id,
+        key: getPlayerKey(playerId, socket.id),
         name: playerName.trim(),
         score: 0
-      }],
-      index: 0,
-      answered: [],
-      started: false,
-      finished: false
-    };
+      };
 
-    socket.join(code);
-    callback({ success: true, roomCode: code });
+      await savePlayer(player);
+
+      let code;
+      do {
+        code = crypto.randomBytes(4)
+          .toString("hex").slice(0, 6).toUpperCase();
+      } while (rooms[code]);
+
+      rooms[code] = {
+        players: [player],
+        index: 0,
+        answered: new Set(),
+        started: false,
+        finished: false,
+        timer: null,
+        matchId: null
+      };
+
+      socket.join(code);
+
+      callback?.({ success: true, roomCode: code });
+    } catch (error) {
+      console.error(error);
+      callback?.({
+        success: false,
+        message: "خطا در ذخیره اطلاعات بازیکن."
+      });
+    }
   });
 
-  socket.on("joinRoom", ({ roomCode, playerName }, callback) => {
-    const room = rooms[roomCode];
+  socket.on("joinRoom", async (data, callback) => {
+    const code = String(data?.roomCode || "").toUpperCase();
+    const room = rooms[code];
 
     if (!room || room.started || room.players.length >= 2) {
-      return callback({ success: false, message: "اتاق در دسترس نیست." });
+      return callback?.({
+        success: false,
+        message: "اتاق در دسترس نیست."
+      });
     }
 
-    if (typeof playerName !== "string" ||
-        !playerName.trim() || playerName.length > 18) {
-      return callback({ success: false, message: "نام نامعتبر است." });
+    if (!validName(data?.playerName)) {
+      return callback?.({
+        success: false,
+        message: "نام نامعتبر است."
+      });
     }
 
-    room.players.push({
-      id: socket.id,
-      name: playerName.trim(),
-      score: 0
-    });
+    try {
+      const player = {
+        id: socket.id,
+        key: getPlayerKey(data?.playerId, socket.id),
+        name: data.playerName.trim(),
+        score: 0
+      };
 
-    socket.join(roomCode);
+      await savePlayer(player);
 
-    io.to(roomCode).emit("playersUpdated", publicRoom(room));
+      room.players.push(player);
+      socket.join(code);
 
-    room.started = true;
-    nextQuestion(roomCode);
+      io.to(code).emit("playersUpdated", publicRoom(room));
 
-    callback({ success: true });
+      await startMatch(code);
+
+      callback?.({ success: true, roomCode: code });
+    } catch (error) {
+      console.error(error);
+      callback?.({
+        success: false,
+        message: "خطا در شروع مسابقه."
+      });
+    }
   });
 
-  socket.on("submitAnswer", ({ roomCode, answerIndex }) => {
+  socket.on("submitAnswer", ({ roomCode, answerIndex } = {}) => {
     const room = rooms[roomCode];
 
     if (!room || !room.started || room.finished) return;
-    if (!Number.isInteger(answerIndex) ||
-        answerIndex < 0 || answerIndex > 2) return;
+
+    if (
+      !Number.isInteger(answerIndex) ||
+      answerIndex < 0 ||
+      answerIndex > 2
+    ) return;
 
     const player = room.players.find(p => p.id === socket.id);
-    if (!player || room.answered.includes(socket.id)) return;
 
-    room.answered.push(socket.id);
+    if (!player || room.answered.has(socket.id)) return;
+
+    room.answered.add(socket.id);
 
     if (answerIndex === questions[room.index].correct) {
       player.score += 5;
@@ -137,10 +382,13 @@ io.on("connection", socket => {
 
     io.to(roomCode).emit("scoreUpdated", publicRoom(room));
 
-    if (room.answered.length === 2) {
+    if (room.answered.size === 2) {
       clearTimeout(room.timer);
       room.index++;
-      setTimeout(() => nextQuestion(roomCode), 1000);
+
+      setTimeout(() => {
+        nextQuestion(roomCode);
+      }, 1000);
     }
   });
 
@@ -150,6 +398,15 @@ io.on("connection", socket => {
 
       if (room.players.some(p => p.id === socket.id)) {
         clearTimeout(room.timer);
+
+        if (room.matchId && !room.finished) {
+          db.query(`
+            UPDATE matches
+            SET status = 'abandoned', finished_at = NOW()
+            WHERE id = $1
+          `, [room.matchId]).catch(console.error);
+        }
+
         io.to(code).emit("playerDisconnected");
         delete rooms[code];
       }
@@ -157,8 +414,17 @@ io.on("connection", socket => {
   });
 });
 
-const PORT = process.env.PORT || 3000;
+async function startServer() {
+  await initializeDatabase();
 
-server.listen(PORT, () => {
-  console.log("Chalesh Francav server running on port " + PORT);
+  const PORT = process.env.PORT || 3000;
+
+  server.listen(PORT, () => {
+    console.log("Chalesh Francav server running on port " + PORT);
+  });
+}
+
+startServer().catch(error => {
+  console.error("Server startup failed:", error);
+  process.exit(1);
 });
